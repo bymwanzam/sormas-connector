@@ -1,0 +1,73 @@
+# Development gateway for the SORMAS Connector app, on http://localhost:8090
+#
+#   /             -> DHIS2 (${DHIS2_UPSTREAM}: the remote test server, or the
+#                    optional local DHIS2 container)
+#   /sormas-rest/ -> the connector service, which passes on the few SORMAS calls
+#                    the app needs, for people logged in to that DHIS2
+#
+# Rendered by the nginx image at start-up. Only ${...} names that are
+# environment variables are filled in; nginx's own $variables are left alone.
+#
+# Why DHIS2 goes through here too: the app dev server (localhost:3001) cannot
+# call a remote DHIS2 directly, because that server does not allow other
+# origins (CORS) and its session cookie is Secure and bound to its own site.
+# Behind this gateway, DHIS2 and SORMAS share one local origin and one session.
+
+map $http_origin $sc_cors_origin {
+    default "";
+    "${DEV_APP_ORIGIN}" $http_origin;
+}
+
+server {
+    listen 80;
+    client_max_body_size 100m;
+
+    # --- CORS for the app dev server, on every path ---------------------------
+    add_header Access-Control-Allow-Origin $sc_cors_origin always;
+    add_header Access-Control-Allow-Credentials true always;
+    add_header Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS" always;
+    add_header Access-Control-Allow-Headers $http_access_control_request_headers always;
+    add_header Access-Control-Max-Age 600 always;
+    # Preflight requests carry no cookies, so answer them here.
+    if ($request_method = OPTIONS) {
+        return 204;
+    }
+
+    # Cookies from DHIS2: valid for this whole gateway, and usable over plain
+    # http://localhost (local development only).
+    proxy_cookie_path ~^.*$ /;
+    proxy_cookie_flags ~ nosecure samesite=lax;
+    proxy_ssl_server_name on;
+    proxy_read_timeout 300s;
+
+    # --- DHIS2 ----------------------------------------------------------------
+    location / {
+        proxy_pass ${DHIS2_UPSTREAM}/;
+        proxy_set_header Host $proxy_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header Origin "";
+        # Send redirects back to the address the browser used, port included
+        # (nginx would otherwise build them with its internal port 80).
+        proxy_redirect ${DHIS2_UPSTREAM}/ $scheme://$http_host/;
+        proxy_redirect ${DHIS2_CONTEXT_PATH}/ $scheme://$http_host/;
+        # DHIS2 writes its own address into its web pages (<meta name="dhis2-base-url">).
+        # Point them at this gateway instead, or the pages call DHIS2 directly and
+        # the browser blocks it. Ask for uncompressed pages so they can be edited.
+        proxy_set_header Accept-Encoding "";
+        sub_filter_once off;
+        sub_filter_types text/html;
+        sub_filter 'content="${DHIS2_UPSTREAM}"' 'content="$scheme://$http_host"';
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_hide_header Access-Control-Allow-Credentials;
+        proxy_hide_header Access-Control-Allow-Methods;
+        proxy_hide_header Access-Control-Allow-Headers;
+    }
+
+    # --- SORMAS, through the connector service -------------------------------
+    # The same service as on a real server (../../deploy-dhis2-server): it checks
+    # the DHIS2 login, adds the SORMAS service account and counts cases.
+    location /sormas-rest/ {
+        proxy_pass http://connector:8095/;
+        proxy_set_header Origin "";
+    }
+}

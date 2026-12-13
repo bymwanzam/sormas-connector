@@ -1,0 +1,109 @@
+:global(body) {
+    background: #f4f6f8;
+}
+
+.app {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 16px 24px 48px;
+    font-family: Roboto, sans-serif;
+    color: #212934;
+}
+
+.header h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 500;
+}
+
+.header p {
+    margin: 4px 0 16px;
+    color: #4a5768;
+}
+
+.main {
+    padding-top: 20px;
+}
+
+.main[hidden] {
+    display: none;
+}
+
+.card {
+    background: #fff;
+    border: 1px solid #d5dde5;
+    border-radius: 4px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+}
+
+.card h2 {
+    margin: 0 0 12px;
+    font-size: 16px;
+    font-weight: 500;
+}
+
+.facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 6px 16px;
+    margin: 0 0 12px;
+    font-size: 14px;
+}
+
+.facts dt {
+    color: #4a5768;
+}
+
+.facts dd {
+    margin: 0;
+}
+
+.mono {
+    font-family: 'Roboto Mono', Consolas, monospace;
+    font-size: 13px;
+}
+
+.muted {
+    color: #6c7787;
+    font-size: 13px;
+}
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px 16px;
+    margin: 12px 0;
+}
+
+.toolbar > .grow {
+    flex: 1;
+}
+
+.levelSelect {
+    width: 240px;
+}
+
+.dataSetSelect {
+    width: 420px;
+}
+
+.search {
+    width: 260px;
+}
+
+.spaced {
+    margin-top: 12px;
+}
+
+.editCell {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 320px;
+}
+
+.editCell > :first-child {
+    flex: 1;
+}

@@ -1,0 +1,85 @@
+# Development environment for the SORMAS Connector app.
+#
+# Default: only the gateway, on http://localhost:8090
+#     docker compose up -d
+#   /             -> the DHIS2 test server (DHIS2_UPSTREAM in .env)
+#   /sormas-rest/ -> your SORMAS server, only for users logged in to that DHIS2
+#
+# Optional: a DHIS2 of your own on this machine, with the Sierra Leone demo
+# database (needs 2-3 GB of free memory). Set DHIS2_UPSTREAM=http://dhis2:8080
+# and DHIS2_CONTEXT_PATH= (empty) in .env, then
+#     docker compose --profile local-dhis2 up -d
+#
+# SORMAS itself is NOT started here: it is your existing SORMAS server
+# (by default the cargo/Payara server on this machine at port 6080).
+
+name: sormas-connector-dev
+
+services:
+  gateway:
+    image: nginx:1.27-alpine
+    depends_on:
+      connector:
+        condition: service_started
+      dhis2:
+        condition: service_started
+        required: false
+    ports:
+      - "${GATEWAY_PORT:-8090}:80"
+    environment:
+      DHIS2_UPSTREAM: ${DHIS2_UPSTREAM:-https://blessingmusic.online/dhis}
+      # Path DHIS2 runs under on that server ("/dhis"), empty for the local one.
+      DHIS2_CONTEXT_PATH: ${DHIS2_CONTEXT_PATH-/dhis}
+      DEV_APP_ORIGIN: ${DEV_APP_ORIGIN:-http://localhost:3001}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    restart: unless-stopped
+
+  # Checks the DHIS2 login, holds the SORMAS service account and counts cases.
+  connector:
+    image: python:3.13-alpine
+    command: ["python", "-B", "/app/sormas_connector_service.py"]
+    environment:
+      LISTEN: 0.0.0.0:8095
+      DHIS2_URL: ${DHIS2_UPSTREAM:-https://blessingmusic.online/dhis}
+      SORMAS_URL: ${SORMAS_URL:-http://host.docker.internal:6080}
+      SORMAS_BASIC_AUTH: ${SORMAS_BASIC_AUTH:?Run scripts/new-env.ps1 first to create .env}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ../deploy-dhis2-server/sormas_connector_service.py:/app/sormas_connector_service.py:ro
+    restart: unless-stopped
+
+  db:
+    profiles: ["local-dhis2"]
+    image: postgis/postgis:13-3.4-alpine
+    environment:
+      POSTGRES_USER: dhis
+      POSTGRES_PASSWORD: dhis
+      POSTGRES_DB: dhis
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db-dump:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dhis -d dhis"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  dhis2:
+    profiles: ["local-dhis2"]
+    image: dhis2/core:${DHIS2_VERSION:-2.41.6}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      JAVA_OPTS: "-Xms1g -Xmx${DHIS2_MAX_HEAP:-2g}"
+    volumes:
+      - ./dhis.conf:/opt/dhis2/dhis.conf:ro
+    restart: unless-stopped
+
+volumes:
+  db-data:

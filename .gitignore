@@ -1,0 +1,10 @@
+# secrets
+local-dev/.env
+
+# downloaded demo database
+local-dev/db-dump/
+
+# app
+app/node_modules/
+app/build/
+app/.d2/
