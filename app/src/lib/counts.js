@@ -61,9 +61,43 @@ export const endedPeriods = (periodType, today, n) => {
 export const valueKey = (v) => `${v.dataElement}.${v.categoryOptionCombo}.${v.orgUnit}`
 
 /**
+ * Turns case groups from the connector service into the form countCases returns.
+ * groups: [{ disease, district, caseClassification, outcome, count }]
+ */
+export const countGroups = (all, rules) => {
+    // Classified "not a case" in SORMAS: no rule counts these, and they are not cases to report on.
+    const groups = all.filter((g) => g.caseClassification !== 'NO_CASE')
+    const ruled = new Set(rules.map((r) => r.disease))
+    const rows = new Map()
+    const noRule = new Map()
+    for (const g of groups) {
+        if (!ruled.has(g.disease)) {
+            noRule.set(g.disease, (noRule.get(g.disease) ?? 0) + g.count)
+            continue
+        }
+        const district = g.district ?? null
+        const key = `${g.disease}.${district}`
+        const row = rows.get(key) ?? { disease: g.disease, district }
+        for (const measure of new Set(rules.filter((r) => r.disease === g.disease).map((r) => r.measure))) {
+            row[measure] = (row[measure] ?? 0) + (MEASURES_BY_ID.get(measure).test(g) ? g.count : 0)
+        }
+        rows.set(key, row)
+    }
+    return {
+        totalCases: groups.reduce((n, g) => n + g.count, 0),
+        counts: [...rows.values()],
+        noRule: [...noRule].map(([disease, count]) => ({ disease, count })).sort((x, y) => y.count - x.count),
+    }
+}
+
+/** How many cases of a row its rules count, each case once as far as the row can tell. */
+const casesCounted = ({ cases, suspected = 0, probable = 0, confirmed = 0, deaths = 0 }) =>
+    cases ?? Math.max(suspected + probable + confirmed, deaths)
+
+/**
  * One value per rule and linked district, zeros included.
  *
- * groups        [{ disease, district, caseClassification, outcome, count }] from the gateway
+ * counts        [{ disease, district, <measure>: number }], see countCases.js
  * rules         saved disease mapping
  * links         { <SORMAS district uuid>: <DHIS2 unit id> }
  * assigned      Set of DHIS2 units the data set is assigned to
@@ -71,19 +105,13 @@ export const valueKey = (v) => `${v.dataElement}.${v.categoryOptionCombo}.${v.or
  * Also returns the cases that will not reach DHIS2, so they can be shown:
  *   unlinked    [{ district, count }]  district has no DHIS2 unit (or the case has no district)
  *   unassigned  [{ orgUnit, count }]   unit does not report this data set
- *   noRule      [{ disease, count }]   no rule counts this disease
- * Only cases that a rule would count appear under unlinked and unassigned.
+ * Only cases that a rule would count appear there.
  */
-export const buildValues = ({ groups: all, rules, links, assigned }) => {
-    // Classified "not a case" in SORMAS: no rule counts these, and they are not cases to report on.
-    const groups = all.filter((g) => g.caseClassification !== 'NO_CASE')
-    const tests = rules.map((rule) => ({ rule, test: MEASURES_BY_ID.get(rule.measure).test }))
-    const wanted = (g) => tests.some(({ rule, test }) => rule.disease === g.disease && test(g))
-
+export const buildValues = ({ counts, rules, links, assigned }) => {
     const values = new Map()
     for (const orgUnit of new Set(Object.values(links))) {
         if (assigned.has(orgUnit)) {
-            for (const { rule } of tests) {
+            for (const rule of rules) {
                 const v = {
                     dataElement: rule.dataElement,
                     categoryOptionCombo: rule.categoryOptionCombo,
@@ -97,28 +125,19 @@ export const buildValues = ({ groups: all, rules, links, assigned }) => {
 
     const unlinked = new Map()
     const unassigned = new Map()
-    const add = (map, key, n) => map.set(key, (map.get(key) ?? 0) + n)
-    for (const g of groups) {
-        if (!wanted(g)) {
-            continue
-        }
-        const orgUnit = links[g.district]
+    const add = (map, key, n) => n && map.set(key, (map.get(key) ?? 0) + n)
+    for (const row of counts) {
+        const orgUnit = links[row.district]
         if (!orgUnit) {
-            add(unlinked, g.district ?? null, g.count)
+            add(unlinked, row.district, casesCounted(row))
         } else if (!assigned.has(orgUnit)) {
-            add(unassigned, orgUnit, g.count)
+            add(unassigned, orgUnit, casesCounted(row))
         } else {
-            for (const { rule, test } of tests) {
-                if (rule.disease === g.disease && test(g)) {
-                    values.get(valueKey({ ...rule, orgUnit })).value += g.count
-                }
+            for (const rule of rules.filter((r) => r.disease === row.disease)) {
+                values.get(valueKey({ ...rule, orgUnit })).value += row[rule.measure] ?? 0
             }
         }
     }
-
-    const ruled = new Set(rules.map((r) => r.disease))
-    const noRule = new Map()
-    groups.filter((g) => !ruled.has(g.disease)).forEach((g) => add(noRule, g.disease, g.count))
 
     const list = (map, name) =>
         [...map].map(([key, count]) => ({ [name]: key, count })).sort((a, b) => b.count - a.count)
@@ -126,8 +145,6 @@ export const buildValues = ({ groups: all, rules, links, assigned }) => {
         values: [...values.values()],
         unlinked: list(unlinked, 'district'),
         unassigned: list(unassigned, 'orgUnit'),
-        noRule: list(noRule, 'disease'),
-        totalCases: groups.reduce((n, g) => n + g.count, 0),
     }
 }
 

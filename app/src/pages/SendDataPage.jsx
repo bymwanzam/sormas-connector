@@ -129,7 +129,7 @@ const NotSent = ({ counted, setup }) => {
                     assign it.
                 </p>
             )}
-            {noRule.length > 0 && <p>No rule for: {list(noRule, (i) => diseaseLabel(i.disease))}.</p>}
+            {noRule.length > 0 && <p>No rule for: {list(noRule, (i) => (i.disease ? diseaseLabel(i.disease) : 'other diseases'))}.</p>}
         </NoticeBox>
     )
 }
@@ -171,8 +171,8 @@ export const SendDataPage = ({ active }) => {
     const load = async () => {
         setPreview({ loading: true })
         try {
-            const { groups } = await sormas.caseCounts(period.from, period.to)
-            const counted = buildValues({ ...setup, groups })
+            const found = await sormas.caseCounts(period.from, period.to, setup.rules)
+            const counted = { ...found, ...buildValues({ ...setup, counts: found.counts }) }
             const units = [...new Set(counted.values.map((v) => v.orgUnit))]
             const existing = await readDataValues({
                 baseUrl: dhis2BaseUrl,
@@ -326,6 +326,7 @@ export const SendDataPage = ({ active }) => {
             {preview.loading && (
                 <CenteredContent>
                     <CircularLoader />
+                    <p className={classes.muted}>Counting cases in SORMAS. With many cases this can take a few minutes.</p>
                 </CenteredContent>
             )}
 

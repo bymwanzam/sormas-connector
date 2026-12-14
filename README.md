@@ -4,7 +4,7 @@ A DHIS2 web app that sends SORMAS case totals to DHIS2 / DHIMS2 as aggregate dat
 
 **Built so far**
 
-- **Connection:** shows the DHIS2 server and user, and tests the link to SORMAS (version, number of regions and districts).
+- **Connection:** connects DHIS2 to SORMAS from the app itself, with nothing to install on the server, and tests the link (version, number of regions and districts).
 - **Place mapping:** links SORMAS regions and districts to DHIS2 organisation units.
   - Suggests matches by name. Districts are matched within their linked region.
   - Saves the links in the DHIS2 dataStore (namespace `sormas-connector`), shared by everyone using the app.
@@ -35,7 +35,7 @@ A DHIS2 web app that sends SORMAS case totals to DHIS2 / DHIMS2 as aggregate dat
 ```
 sormas-connector/
 ├── app/                   the DHIS2 app (React, DHIS2 App Platform)
-├── deploy-dhis2-server/   the connector service and its installer for a DHIS2 server
+├── deploy-dhis2-server/   optional: a connector service, for servers where the app cannot connect by itself
 ├── local-dev/             gateway for development, optional local DHIS2
 └── release/               built files, ready to install
 ```
@@ -44,17 +44,20 @@ sormas-connector/
 
 ```
  browser: SORMAS Connector app
-        │  (one origin, one DHIS2 session)
+        │  (the user's own DHIS2 session)
         ▼
- nginx  ──  /dhis/              ──►  DHIS2
-        └─  /dhis/sormas-rest/  ──►  connector service  ──►  SORMAS REST API
-                                     lets in only DHIS2 users who may open the app,
-                                     adds the SORMAS service account, counts cases
+ DHIS2  ──  /api/routes/SORMAS_CONNECTOR_.../run  ──►  SORMAS REST API
+            lets in only DHIS2 users who may open the app,
+            adds the SORMAS login, which it keeps encrypted
 ```
 
-SORMAS case lists hold names. The connector service reads them, reduces them to numbers and throws them away, so no case details reach a browser or DHIS2.
+This uses DHIS2's own Route API, so there is nothing to install beside the app.
 
-The SORMAS login lives only in the connector service's settings. The browser and the app never see it.
+- **The SORMAS login** is typed in once, on the Connection tab. DHIS2 stores it encrypted and never gives the password back, not even to this app.
+- **Case details** never reach a browser or DHIS2. The route for cases is fixed on an empty page of the SORMAS case list: only the number of cases comes back. The app asks for that number per disease, region and district (`app/src/lib/countCases.js`), and refuses to go on if the parts do not add up to the whole.
+- **Other parts of SORMAS** stay out of reach: each route has one fixed address.
+
+Counting takes some hundreds of short questions to SORMAS. In a test with 256 districts and 575 cases in one week it took 17 seconds.
 
 ## Development setup (Windows, PowerShell)
 
@@ -87,7 +90,7 @@ yarn install
 yarn start
 ```
 
-Open <http://localhost:3001>. In the login screen, enter server **`http://localhost:8090`** (the gateway, not the DHIS2 address) and your DHIS2 username and password.
+Open <http://localhost:3001>. In the login screen, enter server **`http://localhost:8090`** (the gateway, not the DHIS2 address) and your DHIS2 username and password. To use the SORMAS on this machine, click **Use the service instead** on the Connection tab.
 
 **5. Before you start mapping:**
 
@@ -114,7 +117,7 @@ cd local-dev\this-machine
 .\connect.ps1        # asks for the SORMAS service account, tries it, starts the gateway
 ```
 
-Then open DHIS2 at `http://127.0.0.1:8085` (not `localhost`, which the gateway refuses). On the app's Connection tab, set the SORMAS REST address to `http://127.0.0.1:8091/sormas-rest/` and save it.
+Then open DHIS2 at `http://127.0.0.1:8085` (not `localhost`, which the gateway refuses). On the app's Connection tab, click **Use the service instead**, set the SORMAS REST address to `http://127.0.0.1:8091/sormas-rest/` and save it.
 
 ### Optional: a test data set
 
@@ -133,13 +136,39 @@ cd app
 yarn build      # -> app/build/bundle/sormas-connector-<version>.zip
 ```
 
-The version comes from `app/package.json`. `release/` holds the latest build, `sormas-connector-0.2.2.zip`.
+The version comes from `app/package.json`. `release/` holds the latest build, `sormas-connector-0.3.0.zip`.
 
 To install, go to DHIS2 → App Management → *Upload app* and choose the zip. This needs a DHIS2 superuser, so DHIMS2 needs GHS approval.
 
-## Connecting a DHIS2 server to SORMAS
+## Connecting to SORMAS
 
-The app needs the DHIS2 server to pass `<DHIS2>/sormas-rest/` on to the connector service. `deploy-dhis2-server/install.sh` sets that up on Ubuntu or Debian, with nginx on the server itself or in an LXD container (as dhis2-server-tools installs it; the service then runs in that container). It needs Python 3.8 or newer and systemd where nginx runs.
+In the app, open the **Connection** tab, type the SORMAS address and the username and password of [the SORMAS account](#the-sormas-service-account), and click **Connect**. The app tries them first and only then saves them. A DHIS2 superuser does this once. After that, every user with the **SORMAS Connector app** authority can use the connection.
+
+What is needed:
+
+| | |
+|---|---|
+| DHIS2 | 2.40 or newer. Tested with 2.43; in 2.40 and 2.41 only the DHIS2 source code was checked. |
+| SORMAS address | Must start with `https://` and have a valid certificate (see below for `http://`). |
+| Network | The **DHIS2 server** must be able to reach SORMAS. It is not enough that your own computer can. |
+
+**If SORMAS only has an `http://` address** (such as `http://192.168.0.106`), DHIS2 refuses to connect to it. No app can change that. Either give SORMAS an `https://` address, or have the DHIS2 administrator add this line to `dhis.conf` and restart DHIS2:
+
+```
+route.remote_servers_allowed = https://*,http://192.168.0.106
+```
+
+**Disconnect** removes the SORMAS address and login from DHIS2. The mappings stay.
+
+### Coming from version 0.2.2 or older
+
+Those versions used the connector service. After the update, connect on the Connection tab as above, then take the service out with `sudo sh install.sh --remove`. To keep the service instead, click **Use the service instead** on the Connection tab. If a SORMAS REST address was saved in the app, it keeps using the service until you click **Connect without the service**.
+
+## Optional: the connector service
+
+Only for servers where the app cannot connect by itself: DHIS2 older than 2.40, or SORMAS without `https://` where `dhis.conf` cannot be changed. On the Connection tab, click **Use the service instead**.
+
+The service needs the DHIS2 server to pass `<DHIS2>/sormas-rest/` on to the connector service. `deploy-dhis2-server/install.sh` sets that up on Ubuntu or Debian, with nginx on the server itself or in an LXD container (as dhis2-server-tools installs it; the service then runs in that container). It needs Python 3.8 or newer and systemd where nginx runs.
 
 Copy `release/sormas-connector-dhis2-server.tar.gz` to the server, then:
 
@@ -167,7 +196,7 @@ Writing External IDs to SORMAS (Place mapping) also needs the right to edit regi
 
 ```powershell
 cd app
-yarn test       # name matching, mapping status, disease rules, periods, totals, comparison, reading DHIS2 values
+yarn test       # connecting, counting, name matching, mapping status, disease rules, periods, totals, comparison, reading DHIS2 values
 
 cd ..\deploy-dhis2-server
 python test_service.py    # needs Python 3.8+: access, privacy and counting in the connector service

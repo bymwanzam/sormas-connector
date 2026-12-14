@@ -1,13 +1,13 @@
 {
   "name": "sormas-connector",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "DHIS2 app that sends SORMAS case totals to DHIS2 as aggregate data",
   "license": "BSD-3-Clause",
   "private": true,
   "scripts": {
     "start": "d2-app-scripts start --port 3001",
     "build": "d2-app-scripts build",
-    "test": "node --test src/lib/"
+    "test": "node --test src/lib/ src/api/"
   },
   "dependencies": {
     "@dhis2/app-runtime": "^3.18.0",

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildValues, compareValues, endedPeriods, readImportSummary, rowsToSend, toPayload } from './counts.js'
+import { buildValues, compareValues, countGroups, endedPeriods, readImportSummary, rowsToSend, toPayload } from './counts.js'
 
 const g = (disease, district, caseClassification, outcome, count) => ({
     disease,
@@ -14,6 +14,10 @@ const RULES = [
     { id: '2', disease: 'CHOLERA', measure: 'deaths', dataElement: 'deChol', categoryOptionCombo: 'deaths' },
     { id: '3', disease: 'MEASLES', measure: 'confirmed', dataElement: 'deMeas', categoryOptionCombo: 'cases' },
 ]
+const build = ({ groups, ...more }) => {
+    const found = countGroups(groups, RULES)
+    return { ...found, ...buildValues({ ...more, rules: RULES, counts: found.counts }) }
+}
 const valueOf = (values, de, coc, ou) =>
     values.find((v) => v.dataElement === de && v.categoryOptionCombo === coc && v.orgUnit === ou)?.value
 
@@ -47,8 +51,7 @@ test('monthly periods, across a year end and a leap day', () => {
 })
 
 test('totals per district follow the rules, with zeros', () => {
-    const { values, totalCases } = buildValues({
-        rules: RULES,
+    const { values, totalCases } = build({
         links: { A: 'ouA', B: 'ouB' },
         assigned: new Set(['ouA', 'ouB']),
         groups: [
@@ -68,8 +71,7 @@ test('totals per district follow the rules, with zeros', () => {
 })
 
 test('two SORMAS districts linked to one unit are added together', () => {
-    const { values } = buildValues({
-        rules: RULES,
+    const { values } = build({
         links: { A: 'ou', B: 'ou' },
         assigned: new Set(['ou']),
         groups: [g('CHOLERA', 'A', 'SUSPECT', null, 1), g('CHOLERA', 'B', 'SUSPECT', null, 2)],
@@ -78,8 +80,7 @@ test('two SORMAS districts linked to one unit are added together', () => {
 })
 
 test('cases that will not reach DHIS2 are reported', () => {
-    const r = buildValues({
-        rules: RULES,
+    const r = build({
         links: { A: 'ouA' },
         assigned: new Set(),
         groups: [
