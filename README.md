@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" alt="" width="96" align="right">
+
 # SORMAS Connector
 
 A DHIS2 web app that sends SORMAS case totals to DHIS2 / DHIMS2 as aggregate data.
@@ -40,6 +42,7 @@ A DHIS2 web app that sends SORMAS case totals to DHIS2 / DHIMS2 as aggregate dat
 ```
 sormas-connector/
 ├── app/                   the DHIS2 app (React, DHIS2 App Platform)
+├── assets/                the logo (logo.svg; the app's icons in app/public/ are drawn from it)
 ├── autosend/              optional: automatic sending every 5 minutes (Node.js), shares the app's code
 ├── local-dev/             DHIS2 proxy for development, optional local DHIS2
 └── release/               built files, ready to install

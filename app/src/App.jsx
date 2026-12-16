@@ -1,6 +1,7 @@
 import { Tab, TabBar } from '@dhis2/ui'
 import { useState } from 'react'
 import classes from './App.module.css'
+import logo from './logo.svg'
 import { ConnectionPage } from './pages/ConnectionPage.jsx'
 import { DiseaseMappingPage } from './pages/DiseaseMappingPage.jsx'
 import { PlaceMappingPage } from './pages/PlaceMappingPage.jsx'
@@ -28,8 +29,11 @@ const App = () => {
         <SettingsProvider>
             <div className={classes.app}>
                 <header className={classes.header}>
-                    <h1>SORMAS Connector</h1>
-                    <p>Send SORMAS case totals to DHIS2</p>
+                    <img className={classes.logo} src={logo} alt="" />
+                    <div>
+                        <h1>SORMAS Connector</h1>
+                        <p>Send SORMAS case totals to DHIS2</p>
+                    </div>
                 </header>
                 <TabBar>
                     {PAGES.map((p) => (
