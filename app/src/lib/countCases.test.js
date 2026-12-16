@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { accountProblem, countCases, noonMs, placeTree } from './countCases.js'
-import { countGroups } from './counts.js'
+import { countGroups } from './countByHand.js'
 
 const REGIONS = [
     { uuid: 'R1', districts: ['D1', 'D2'] },
@@ -48,7 +48,7 @@ const count = (server, more = {}) =>
         regions: REGIONS,
         ...more,
     })
-/** The same, by looking at every case, as the connector service does. */
+/** The same, by looking at every case, as countByHand.js does. */
 const byHand = (cases, from, to) =>
     countGroups(
         cases

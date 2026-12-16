@@ -1,6 +1,6 @@
 {
   "name": "sormas-connector",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "DHIS2 app that sends SORMAS case totals to DHIS2 as aggregate data",
   "license": "BSD-3-Clause",
   "private": true,

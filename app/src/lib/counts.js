@@ -3,8 +3,6 @@
  * compare with what DHIS2 already holds. No network calls here.
  */
 
-import { MEASURES_BY_ID } from './diseases.js'
-
 const DAY = 24 * 60 * 60 * 1000
 const iso = (date) => date.toISOString().slice(0, 10)
 const utc = (y, m, d) => new Date(Date.UTC(y, m, d))
@@ -22,17 +20,17 @@ const isoWeek = (monday) => {
 }
 
 /**
- * The last `n` periods that have ended, newest first: { id, label, from, to }.
- * The running week or month is left out because its counts are not complete.
+ * `n` periods going back from today, newest first: { id, label, from, to }.
+ * `skip` periods are left out first: 0 starts with the running week or month.
  * Periods are matched to SORMAS by dates, never by week number: SORMAS counts
  * the week holding 1 January as week 1, DHIS2 (ISO) does not always.
  */
-export const endedPeriods = (periodType, today, n) => {
+const periodsBack = (periodType, today, skip, n) => {
     const day = utc(today.getFullYear(), today.getMonth(), today.getDate())
     const periods = []
     if (periodType === 'Weekly') {
         const thisMonday = addDays(day, -((day.getUTCDay() + 6) % 7))
-        for (let i = 1; i <= n; i++) {
+        for (let i = skip; i < skip + n; i++) {
             const monday = addDays(thisMonday, -7 * i)
             const sunday = addDays(monday, 6)
             const { year, week } = isoWeek(monday)
@@ -44,7 +42,7 @@ export const endedPeriods = (periodType, today, n) => {
             })
         }
     } else if (periodType === 'Monthly') {
-        for (let i = 1; i <= n; i++) {
+        for (let i = skip; i < skip + n; i++) {
             const first = utc(day.getUTCFullYear(), day.getUTCMonth() - i, 1)
             const last = utc(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)
             periods.push({
@@ -58,37 +56,19 @@ export const endedPeriods = (periodType, today, n) => {
     return periods
 }
 
-export const valueKey = (v) => `${v.dataElement}.${v.categoryOptionCombo}.${v.orgUnit}`
+/**
+ * The last `n` periods that have ended, newest first, for sending by hand.
+ * The running week or month is left out because its counts are not complete.
+ */
+export const endedPeriods = (periodType, today, n) => periodsBack(periodType, today, 1, n)
 
 /**
- * Turns case groups from the connector service into the form countCases returns.
- * groups: [{ disease, district, caseClassification, outcome, count }]
+ * What automatic sending fills on each run: the running week or month, whose
+ * totals grow as cases come in, and the one just ended, for cases reported late.
  */
-export const countGroups = (all, rules) => {
-    // Classified "not a case" in SORMAS: no rule counts these, and they are not cases to report on.
-    const groups = all.filter((g) => g.caseClassification !== 'NO_CASE')
-    const ruled = new Set(rules.map((r) => r.disease))
-    const rows = new Map()
-    const noRule = new Map()
-    for (const g of groups) {
-        if (!ruled.has(g.disease)) {
-            noRule.set(g.disease, (noRule.get(g.disease) ?? 0) + g.count)
-            continue
-        }
-        const district = g.district ?? null
-        const key = `${g.disease}.${district}`
-        const row = rows.get(key) ?? { disease: g.disease, district }
-        for (const measure of new Set(rules.filter((r) => r.disease === g.disease).map((r) => r.measure))) {
-            row[measure] = (row[measure] ?? 0) + (MEASURES_BY_ID.get(measure).test(g) ? g.count : 0)
-        }
-        rows.set(key, row)
-    }
-    return {
-        totalCases: groups.reduce((n, g) => n + g.count, 0),
-        counts: [...rows.values()],
-        noRule: [...noRule].map(([disease, count]) => ({ disease, count })).sort((x, y) => y.count - x.count),
-    }
-}
+export const autoPeriods = (periodType, today) => periodsBack(periodType, today, 0, 2)
+
+export const valueKey = (v) => `${v.dataElement}.${v.categoryOptionCombo}.${v.orgUnit}`
 
 /** How many cases of a row its rules count, each case once as far as the row can tell. */
 const casesCounted = ({ cases, suspected = 0, probable = 0, confirmed = 0, deaths = 0 }) =>

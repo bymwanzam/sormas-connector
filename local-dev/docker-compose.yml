@@ -2,16 +2,15 @@
 #
 # Default: only the gateway, on http://localhost:8090
 #     docker compose up -d
-#   /             -> the DHIS2 test server (DHIS2_UPSTREAM in .env)
-#   /sormas-rest/ -> your SORMAS server, only for users logged in to that DHIS2
+#   /  -> the DHIS2 test server (DHIS2_UPSTREAM in .env)
 #
 # Optional: a DHIS2 of your own on this machine, with the Sierra Leone demo
 # database (needs 2-3 GB of free memory). Set DHIS2_UPSTREAM=http://dhis2:8080
 # and DHIS2_CONTEXT_PATH= (empty) in .env, then
 #     docker compose --profile local-dhis2 up -d
 #
-# SORMAS itself is NOT started here: it is your existing SORMAS server
-# (by default the cargo/Payara server on this machine at port 6080).
+# SORMAS is not started here. The app reaches it through DHIS2 (Connection
+# tab), so it must be a SORMAS that the DHIS2 server can reach.
 
 name: sormas-connector-dev
 
@@ -19,8 +18,6 @@ services:
   gateway:
     image: nginx:1.27-alpine
     depends_on:
-      connector:
-        condition: service_started
       dhis2:
         condition: service_started
         required: false
@@ -35,21 +32,6 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
-    restart: unless-stopped
-
-  # Checks the DHIS2 login, holds the SORMAS service account and counts cases.
-  connector:
-    image: python:3.13-alpine
-    command: ["python", "-B", "/app/sormas_connector_service.py"]
-    environment:
-      LISTEN: 0.0.0.0:8095
-      DHIS2_URL: ${DHIS2_UPSTREAM:-https://blessingmusic.online/dhis}
-      SORMAS_URL: ${SORMAS_URL:-http://host.docker.internal:6080}
-      SORMAS_BASIC_AUTH: ${SORMAS_BASIC_AUTH:?Run scripts/new-env.ps1 first to create .env}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    volumes:
-      - ../deploy-dhis2-server/sormas_connector_service.py:/app/sormas_connector_service.py:ro
     restart: unless-stopped
 
   db:

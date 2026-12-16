@@ -1,9 +1,7 @@
 # Development gateway for the SORMAS Connector app, on http://localhost:8090
 #
-#   /             -> DHIS2 (${DHIS2_UPSTREAM}: the remote test server, or the
-#                    optional local DHIS2 container)
-#   /sormas-rest/ -> the connector service, which passes on the few SORMAS calls
-#                    the app needs, for people logged in to that DHIS2
+#   /  -> DHIS2 (${DHIS2_UPSTREAM}: the remote test server, or the optional
+#         local DHIS2 container). The app reaches SORMAS through DHIS2 itself.
 #
 # Rendered by the nginx image at start-up. Only ${...} names that are
 # environment variables are filled in; nginx's own $variables are left alone.
@@ -11,7 +9,7 @@
 # Why DHIS2 goes through here too: the app dev server (localhost:3001) cannot
 # call a remote DHIS2 directly, because that server does not allow other
 # origins (CORS) and its session cookie is Secure and bound to its own site.
-# Behind this gateway, DHIS2 and SORMAS share one local origin and one session.
+# Behind this gateway, the app and DHIS2 share one local origin and one session.
 
 map $http_origin $sc_cors_origin {
     default "";
@@ -61,13 +59,5 @@ server {
         proxy_hide_header Access-Control-Allow-Credentials;
         proxy_hide_header Access-Control-Allow-Methods;
         proxy_hide_header Access-Control-Allow-Headers;
-    }
-
-    # --- SORMAS, through the connector service -------------------------------
-    # The same service as on a real server (../../deploy-dhis2-server): it checks
-    # the DHIS2 login, adds the SORMAS service account and counts cases.
-    location /sormas-rest/ {
-        proxy_pass http://connector:8095/;
-        proxy_set_header Origin "";
     }
 }

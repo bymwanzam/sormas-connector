@@ -2,7 +2,7 @@
  * Helpers for the app's DHIS2 dataStore namespace, shared by every user of
  * the app on the same DHIS2 server.
  *
- *   settings        { sormasUrl, regionLevel, districtLevel }
+ *   settings        { connection, regionLevel, districtLevel, autoSend }
  *   orgUnitMapping  { regions: { <SORMAS uuid>: <DHIS2 id> }, districts: {...}, updatedAt, updatedBy }
  */
 

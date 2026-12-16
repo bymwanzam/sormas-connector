@@ -1,7 +1,7 @@
 import { Button, ButtonStrip, InputField, NoticeBox } from '@dhis2/ui'
 import { useState } from 'react'
 import { createRouteAdmin, createRouteRunner } from '../api/routes.js'
-import { createGatewayClient, createRouteClient, resolveSormasBase } from '../api/sormas.js'
+import { createRouteClient } from '../api/sormas.js'
 import classes from '../App.module.css'
 import { useSettings } from '../settings.jsx'
 
@@ -101,8 +101,8 @@ const ConnectForm = ({ connection, busy, onConnect, onCancel }) => {
     )
 }
 
-/** The normal way: DHIS2 itself calls SORMAS. Set up here, nothing to install. */
-const RouteCard = ({ onSwitch }) => {
+/** DHIS2 itself calls SORMAS. Set up here, nothing to install. */
+export const SormasCard = () => {
     const { settings, save, dhis2BaseUrl } = useSettings()
     const { connection } = settings
     const [editing, setEditing] = useState(false)
@@ -127,7 +127,7 @@ const RouteCard = ({ onSwitch }) => {
     }
     const connect = (typed) =>
         attempt(async (admin) => {
-            await save({ via: 'route', connection: await admin.connect(typed) })
+            await save({ connection: await admin.connect(typed) })
             setEditing(false)
             await runTest()
         })
@@ -205,88 +205,6 @@ const RouteCard = ({ onSwitch }) => {
                 </NoticeBox>
             )}
             <TestResult test={test} />
-            {!connection && (
-                <p className={classes.muted}>
-                    Does this server already run the SORMAS Connector service?{' '}
-                    <Button small secondary disabled={busy} onClick={onSwitch}>
-                        Use the service instead
-                    </Button>
-                </p>
-            )}
         </section>
-    )
-}
-
-/** The other way: a service installed on the DHIS2 server (deploy-dhis2-server). */
-const GatewayCard = ({ onSwitch }) => {
-    const { settings, save, defaultSormasBase, dhis2BaseUrl } = useSettings()
-    const [url, setUrl] = useState(settings.sormasUrl)
-    const [saving, setSaving] = useState(false)
-    const [saveError, setSaveError] = useState(null)
-    const test = useConnectionTest()
-
-    const onSave = async () => {
-        setSaving(true)
-        setSaveError(null)
-        try {
-            await save({ sormasUrl: url.trim() })
-        } catch (error) {
-            setSaveError(error)
-        } finally {
-            setSaving(false)
-        }
-    }
-
-    return (
-        <section className={classes.card}>
-            <h2>SORMAS, through the service on the DHIS2 server</h2>
-            <InputField
-                label="SORMAS REST address"
-                placeholder={defaultSormasBase}
-                helpText={`Leave empty to use the service on this DHIS2 server (${defaultSormasBase}). The service holds the SORMAS login; this app never sees it.`}
-                value={url}
-                onChange={({ value }) => setUrl(value ?? '')}
-            />
-            <ButtonStrip className={classes.spaced}>
-                {/* Tests what is typed, saved or not. */}
-                <Button
-                    primary
-                    onClick={() => test.run(createGatewayClient(resolveSormasBase(url, dhis2BaseUrl)))}
-                    loading={test.running}
-                >
-                    Test connection
-                </Button>
-                <Button onClick={onSave} disabled={url.trim() === (settings.sormasUrl || '')} loading={saving}>
-                    Save address
-                </Button>
-                <Button onClick={onSwitch}>Connect without the service</Button>
-            </ButtonStrip>
-            {saveError && (
-                <NoticeBox error title="Could not save" className={classes.spaced}>
-                    {saveError.message}
-                </NoticeBox>
-            )}
-            <TestResult test={test} />
-        </section>
-    )
-}
-
-export const SormasCard = () => {
-    const { settings, save } = useSettings()
-    const [error, setError] = useState(null)
-    const use = (via) => save({ via }).then(() => setError(null), setError)
-    return (
-        <>
-            {settings.via === 'gateway' ? (
-                <GatewayCard onSwitch={() => use('route')} />
-            ) : (
-                <RouteCard onSwitch={() => use('gateway')} />
-            )}
-            {error && (
-                <NoticeBox error title="Could not save">
-                    {error.message}
-                </NoticeBox>
-            )}
-        </>
     )
 }

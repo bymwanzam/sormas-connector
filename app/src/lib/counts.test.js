@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildValues, compareValues, countGroups, endedPeriods, readImportSummary, rowsToSend, toPayload } from './counts.js'
+import { countGroups } from './countByHand.js'
+import { buildValues, compareValues, endedPeriods, readImportSummary, rowsToSend, toPayload } from './counts.js'
 
 const g = (disease, district, caseClassification, outcome, count) => ({
     disease,

@@ -1,59 +1,16 @@
 /**
- * Clients for the SORMAS REST API (/sormas-rest). There are two ways to reach
- * SORMAS, with the same calls:
- *
- *   createRouteClient    through DHIS2 itself (see routes.js). The normal way:
- *                        nothing has to be installed on the server.
- *   createGatewayClient  through the connector service on the DHIS2 server
- *                        (deploy-dhis2-server/sormas_connector_service.py), for
- *                        servers where the first way is not possible.
- *
- * Either way the SORMAS login stays on the server, and requests are sent with
- * the DHIS2 cookies (credentials: 'include').
+ * The client for the SORMAS REST API (/sormas-rest), reached through DHIS2
+ * itself (see routes.js): nothing has to be installed on the server, and the
+ * SORMAS login stays in DHIS2.
  */
 
 import { accountProblem, countCases, placeTree } from '../lib/countCases.js'
-import { countGroups } from '../lib/counts.js'
 
 export class SormasError extends Error {
     constructor(message, status) {
         super(message)
         this.name = 'SormasError'
         this.status = status
-    }
-}
-
-/** Resolves the SORMAS REST address: the saved setting, or <DHIS2>/sormas-rest/. */
-export const resolveSormasBase = (setting, dhis2BaseUrl) => {
-    const fallback = `${String(dhis2BaseUrl).replace(/\/+$/, '')}/sormas-rest`
-    const raw = (setting || '').trim() || fallback
-    return new URL(raw.endsWith('/') ? raw : `${raw}/`, window.location.href).toString()
-}
-
-const explainStatus = (status, baseUrl) => {
-    switch (status) {
-        case 401:
-            return 'Not authorised. Either your DHIS2 session has expired (log in again) or the gateway’s SORMAS service account was refused.'
-        case 403:
-            return 'SORMAS refused the request. The service account’s user role needs the SORMAS_REST right, and the rights for this action.'
-        case 404:
-            return `Nothing found at ${baseUrl}. Check the SORMAS address and that the gateway forwards /sormas-rest/.`
-        case 502:
-        case 503:
-        case 504:
-            return 'The gateway is running but SORMAS is not answering. Check that the SORMAS server and its database are up.'
-        default:
-            return `SORMAS answered with HTTP ${status}.`
-    }
-}
-
-/** The connector service on the DHIS2 server explains its refusals as { message }. */
-const gatewayMessage = async (response) => {
-    try {
-        const { message } = await response.json()
-        return typeof message === 'string' && message ? message : null
-    } catch {
-        return null
     }
 }
 
@@ -128,61 +85,6 @@ export const createRouteClient = (run, { pause } = {}) => {
         },
         pushRegions: (dtos) => run('regionsPush', { method: 'POST', body: dtos }),
         pushDistricts: (dtos) => run('districtsPush', { method: 'POST', body: dtos }),
-    }
-}
-
-export const createGatewayClient = (baseUrl) => {
-    const request = async (path, { method = 'GET', body } = {}) => {
-        const headers = { Accept: 'application/json' }
-        if (body !== undefined) {
-            headers['Content-Type'] = 'application/json'
-        }
-        let response
-        try {
-            response = await fetch(new URL(path, baseUrl), {
-                method,
-                headers,
-                credentials: 'include',
-                // Browsers can keep a redirect DHIS2 gave for these addresses before the
-                // connector service was installed. Always ask the server.
-                cache: 'no-store',
-                body: body === undefined ? undefined : JSON.stringify(body),
-            })
-        } catch (error) {
-            throw new SormasError(
-                `Could not reach SORMAS at ${baseUrl} (${error.message}). Check that the gateway is running and allows this app’s address.`,
-                0
-            )
-        }
-        // 207 Multi-Status is how SORMAS reports per-record results of a push.
-        if (!response.ok && response.status !== 207) {
-            throw new SormasError(
-                (await gatewayMessage(response)) ?? explainStatus(response.status, baseUrl),
-                response.status
-            )
-        }
-        const text = await response.text()
-        if (!text) {
-            return null
-        }
-        try {
-            return JSON.parse(text)
-        } catch {
-            return text
-        }
-    }
-
-    return {
-        baseUrl,
-        version: () => request('info/version'),
-        regions: () => request('regions/all/0'),
-        districts: () => request('districts/all/0'),
-        diseases: () => readDiseases((query) => request(`diseaseconfigurations/diseaseNames?${query}`)),
-        /** See countCases. The service on the DHIS2 server counts; no case details come here. */
-        caseCounts: async (from, to, rules) =>
-            countGroups((await request(`connector/case-counts?from=${from}&to=${to}`)).groups, rules),
-        pushRegions: (dtos) => request('regions/push', { method: 'POST', body: dtos }),
-        pushDistricts: (dtos) => request('districts/push', { method: 'POST', body: dtos }),
     }
 }
 
